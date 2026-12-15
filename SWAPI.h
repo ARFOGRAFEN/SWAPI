@@ -1,7 +1,55 @@
 #include <windows.h>
+#include <unordered_map>
+#include <string>
+#include <functional>
 
-LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+using SWAPI_EVENT = std::function<void()>;
 
+inline std::unordered_map<HWND, SWAPI_EVENT>& SWAPI_EVENTS()
+{
+    static std::unordered_map<HWND, SWAPI_EVENT> EVENTS;
+    return EVENTS;
+}
+
+inline LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+    switch (uMsg)
+    {
+        case WM_COMMAND:
+        {
+            if (HIWORD(wParam) == BN_CLICKED)
+            {
+                HWND BUTTON = reinterpret_cast<HWND>(lParam);
+                auto& EVENTS = SWAPI_EVENTS();
+                auto EVENT = EVENTS.find(BUTTON);
+
+                if (EVENT != EVENTS.end() && EVENT->second)
+                {
+                    SWAPI_EVENT FUNCTION = EVENT->second;
+                    FUNCTION();
+                    return 0;
+                }
+            }
+            break;
+        }
+
+        case WM_PARENTNOTIFY:
+        {
+            if (LOWORD(wParam) == WM_DESTROY)
+            {
+                HWND BUTTON = reinterpret_cast<HWND>(lParam);
+                SWAPI_EVENTS().erase(BUTTON);
+            }
+            break;
+        }
+
+        case WM_DESTROY:
+            PostQuitMessage(0);
+            return 0;
+    }
+
+    return DefWindowProc(hwnd, uMsg, wParam, lParam);
+}
 #define PARAMS_SWAPI HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow
 
 class swWINDOW{
@@ -21,7 +69,6 @@ public:
             wc.lpszClassName = CLASS_NAME;
 
             if (!RegisterClassW(&wc)) {
-                DWORD ERROR_CODE = GetLastError();
                 return false;
             }
 
@@ -36,7 +83,6 @@ public:
             NULL, NULL, hInstance, NULL        
         );
         if (hWindow == NULL) {
-            DWORD ERROR_CODE = GetLastError();
             return false;
         }
         return true;
@@ -78,11 +124,16 @@ public:
         NULL);
 
         if (hButton == NULL) {
-            DWORD ERROR_CODE = GetLastError();
             return false;
         }
         return true;
     }
+    void ON_CLICK(SWAPI_EVENT FUNCTION) {
+        if (hButton != NULL) {
+            SWAPI_EVENTS()[hButton] = FUNCTION;
+        }
+    }
+
     bool isCHECKBOX() {
         isCheckbox = true;
         return isCheckbox;
@@ -115,10 +166,25 @@ public:
         nullptr);
 
         if (hEdit == NULL) {
-            DWORD ERROR_CODE = GetLastError();
             return false;
         }
         return true;
+    }
+
+    std::wstring GET_TEXT() {
+        if (hEdit == NULL || !IsWindow(hEdit)) {
+            return L"";
+        }
+
+        int length = GetWindowTextLengthW(hEdit);
+        wchar_t* buffer = new wchar_t[length + 1];
+
+        GetWindowTextW(hEdit, buffer, length + 1);
+
+        std::wstring GETED_TEXT(buffer);
+        delete[] buffer;
+
+        return GETED_TEXT;
     }
     HWND GET_HANDLE() {
         if(hEdit != NULL) {
@@ -148,12 +214,45 @@ public:
         );
 
         if (hText == NULL) {
-            DWORD ERROR_CODE = GetLastError();
             return false;
         }
         return true;
     }
+    bool SET_TEXT(const wchar_t *TEXT) {
+        if (hText == NULL) {
+            return false;
+        }
 
+        if (!SetWindowTextW(hText, TEXT)) {
+            return false;
+        }
+        return true;
+    }
+    std::wstring GET_TEXT() {
+        if (hText == NULL || !IsWindow(hText)) {
+            return L"";
+        }
+
+        int length = GetWindowTextLengthW(hText);
+        wchar_t* buffer = new wchar_t[length + 1];
+
+        GetWindowTextW(hText, buffer, length + 1);
+
+        std::wstring GETED_TEXT(buffer);
+        delete[] buffer;
+
+        return GETED_TEXT;
+    }
+    bool CLEAR() {
+        if (hText == NULL) {
+            return false;
+        }
+
+        if (!SetWindowTextW(hText, L"")) {
+            return false;
+        }
+        return true;
+    }
     HWND GET_HANDLE() {
         if (hText != NULL) {
             return hText;
