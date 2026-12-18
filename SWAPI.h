@@ -3,6 +3,7 @@
 #include <string>
 #include <functional>
 
+//События
 using SWAPI_EVENT = std::function<void()>;
 
 inline std::unordered_map<HWND, SWAPI_EVENT>& SWAPI_EVENTS()
@@ -10,6 +11,17 @@ inline std::unordered_map<HWND, SWAPI_EVENT>& SWAPI_EVENTS()
     static std::unordered_map<HWND, SWAPI_EVENT> EVENTS;
     return EVENTS;
 }
+inline std::unordered_map<HWND, COLORREF>& SWAPI_COLORS()
+{
+    static std::unordered_map<HWND, COLORREF> COLORS;
+    return COLORS;
+}
+inline std::unordered_map<HWND, HBRUSH>& SWAPI_BACKGROUNDS()
+{
+    static std::unordered_map<HWND, HBRUSH> BACKGROUNDS;
+    return BACKGROUNDS;
+}
+
 
 inline LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
@@ -42,6 +54,108 @@ inline LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
             }
             break;
         }
+        case WM_CTLCOLORSTATIC:
+        {
+            HDC hdc = (HDC)wParam;
+            HWND hControl = (HWND)lParam;
+        
+            auto& COLORS = SWAPI_COLORS();
+            auto COLOR = COLORS.find(hControl);
+        
+            if (COLOR != COLORS.end()) {
+                SetTextColor(hdc, COLOR->second);
+            }
+        
+            SetBkMode(hdc, TRANSPARENT);
+        
+            auto& BACKGROUNDS = SWAPI_BACKGROUNDS();
+            auto BACKGROUND = BACKGROUNDS.find(hControl);
+        
+            if (BACKGROUND != BACKGROUNDS.end()) {
+                return (LRESULT)BACKGROUND->second;
+            }
+        
+            break;
+        }
+
+        case WM_CTLCOLOREDIT:
+        {
+            HDC hdc = (HDC)wParam;
+            HWND hControl = (HWND)lParam;
+        
+            auto& COLORS = SWAPI_COLORS();
+            auto COLOR = COLORS.find(hControl);
+        
+            if (COLOR != COLORS.end()) {
+                SetTextColor(hdc, COLOR->second);
+            }
+        
+            auto& BACKGROUNDS = SWAPI_BACKGROUNDS();
+            auto BACKGROUND = BACKGROUNDS.find(hControl);
+        
+            if (BACKGROUND != BACKGROUNDS.end()) {
+                LOGBRUSH BRUSH_INFO;
+                if (GetObject(BACKGROUND->second, sizeof(BRUSH_INFO), &BRUSH_INFO)) {
+                    SetBkColor(hdc, BRUSH_INFO.lbColor);
+                }
+                return (LRESULT)BACKGROUND->second;
+            }
+        
+            break;
+        }
+
+        case WM_CTLCOLORBTN:
+        {
+            HDC hdc = (HDC)wParam;
+            HWND hControl = (HWND)lParam;
+        
+            auto& COLORS = SWAPI_COLORS();
+            auto COLOR = COLORS.find(hControl);
+        
+            if (COLOR != COLORS.end()) {
+                SetTextColor(hdc, COLOR->second);
+            }
+        
+            auto& BACKGROUNDS = SWAPI_BACKGROUNDS();
+            auto BACKGROUND = BACKGROUNDS.find(hControl);
+        
+            if (BACKGROUND != BACKGROUNDS.end()) {
+                return (LRESULT)BACKGROUND->second;
+            }
+        
+            break;
+        }
+        case WM_DRAWITEM: {
+            LPDRAWITEMSTRUCT DRAW = (LPDRAWITEMSTRUCT)lParam;
+        
+            HWND hControl = DRAW->hwndItem;
+        
+            auto it = SWAPI_BACKGROUNDS().find(hControl);
+        
+            if (it != SWAPI_BACKGROUNDS().end()) {
+                FillRect(DRAW->hDC, &DRAW->rcItem, it->second);
+                wchar_t TEXT[256];
+
+                GetWindowTextW(hControl, TEXT, 256);
+
+                SetBkMode(DRAW->hDC, TRANSPARENT);
+                auto COLOR = SWAPI_COLORS().find(hControl);
+
+                if (COLOR != SWAPI_COLORS().end()) {
+                    SetTextColor(DRAW->hDC, COLOR->second);
+                }
+                
+                DrawTextW(
+                    DRAW->hDC,
+                    TEXT,
+                    -1,
+                    &DRAW->rcItem,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE
+                );
+            }
+        
+            return TRUE;
+        }
 
         case WM_DESTROY:
             PostQuitMessage(0);
@@ -52,14 +166,17 @@ inline LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
 }
 #define PARAMS_SWAPI HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow
 
+//Окно
 class swWINDOW{
 private:
     HINSTANCE hInstance;
     HWND hWindow;
+    HBRUSH hBackground;
 public:
     swWINDOW(HINSTANCE hInstance) {
         this->hInstance = hInstance;
         this->hWindow = NULL;
+        this->hBackground = NULL;
     }
     bool REGISTRATION(const wchar_t *CLASS_NAME) {
             WNDCLASSW wc = { };
@@ -67,6 +184,7 @@ public:
             wc.lpfnWndProc   = WindowProc;
             wc.hInstance     = hInstance;
             wc.lpszClassName = CLASS_NAME;
+            wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
 
             if (!RegisterClassW(&wc)) {
                 return false;
@@ -96,6 +214,48 @@ public:
             DispatchMessage(&msg);
         }
     }
+    bool SET_SIZE(int WIDTH, int HEIGHT) {
+        if (hWindow == NULL) {
+            return false;
+        }
+
+        if (!SetWindowPos(
+            hWindow, NULL, 0, 0,
+            WIDTH, HEIGHT,
+            SWP_NOMOVE | SWP_NOZORDER
+        )) {
+            return false;
+        }
+
+        return true;
+    }
+    bool SET_BACKGROUND(int R, int G, int B) {
+        if (hWindow == NULL) {
+            return false;
+        }
+
+        HBRUSH NEW_BRUSH = CreateSolidBrush(RGB(R, G, B));
+
+        if (NEW_BRUSH == NULL) {
+            return false;
+        }
+
+        SetClassLongPtrW(
+            hWindow,
+            GCLP_HBRBACKGROUND,
+            (LONG_PTR)NEW_BRUSH
+        );
+
+        if (hBackground != NULL) {
+            DeleteObject(hBackground);
+        }
+
+        hBackground = NEW_BRUSH;
+
+        InvalidateRect(hWindow, NULL, TRUE);
+
+        return true;
+    }
     HWND GET_HANDLE() {
         if(hWindow != NULL) {
             return hWindow;
@@ -103,21 +263,29 @@ public:
         return NULL;
     }
 };
+
+//Кнопка
 class swBUTTON {
 private:
     HWND hWindow;
     HWND hButton;
+    HFONT hFont;
+    COLORREF hColor;
+    HBRUSH hBackground;
     bool isCheckbox;
 public:
     swBUTTON(HWND hWindow) {
         this->hWindow = hWindow;
         this->hButton = NULL;
         this->isCheckbox = false;
+        this->hFont = NULL;
+        this->hColor = RGB(0, 0, 0);
+        this->hBackground = NULL;
     }    
     bool CREATE(int ID, const wchar_t *TITLE, int POSX, int POSY, int WIDTH, int HEIGHT,  bool SHOW = true) {
         hButton = CreateWindowW(
         L"BUTTON", TITLE,   
-        WS_TABSTOP | (SHOW ? WS_VISIBLE : 0) | WS_CHILD | (isCheckbox ? BS_AUTOCHECKBOX : BS_DEFPUSHBUTTON), 
+        WS_TABSTOP | (SHOW ? WS_VISIBLE : 0) | WS_CHILD | (isCheckbox ? BS_AUTOCHECKBOX : BS_OWNERDRAW), 
         POSX, POSY, WIDTH, HEIGHT,       
         hWindow, (HMENU)(INT_PTR)ID,      
         (HINSTANCE)GetWindowLongPtr(hWindow, GWLP_HINSTANCE), 
@@ -138,6 +306,103 @@ public:
         isCheckbox = true;
         return isCheckbox;
     }
+
+    bool SET_POSITION(int POSX, int POSY) {
+        if (hButton == NULL) {
+            return false;
+        }
+
+        if (!SetWindowPos(
+            hButton, NULL, POSX, POSY,
+            0, 0,
+            SWP_NOSIZE | SWP_NOZORDER
+        )) {
+            return false;
+        }
+
+        return true;
+    }
+    bool SET_SIZE(int WIDTH, int HEIGHT) {
+        if (hButton == NULL) {
+            return false;
+        }
+
+        if (!SetWindowPos(
+            hButton, NULL, 0, 0,
+            WIDTH, HEIGHT,
+            SWP_NOMOVE | SWP_NOZORDER
+        )) {
+            return false;
+        }
+
+        return true;
+    }
+    bool SET_FONT(const wchar_t* NAME, int WIDTH, int HEIGHT) {
+        if (hButton == NULL) {
+            return false;
+        }
+    
+        HFONT NEW_FONT = CreateFontW(
+            HEIGHT, WIDTH,
+            0, 0,
+            FW_NORMAL, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            DEFAULT_QUALITY, DEFAULT_PITCH,
+            NAME
+        );
+    
+        if (NEW_FONT == NULL) {
+            return false;
+        }
+    
+        SendMessageW(
+            hButton,
+            WM_SETFONT,
+            (WPARAM)NEW_FONT,
+            TRUE
+        );
+    
+        if (hFont != NULL) {
+            DeleteObject(hFont);
+        }
+    
+        hFont = NEW_FONT;
+    
+        return true;
+    }
+    bool SET_COLOR(int R, int G, int B) {
+        if (hButton == NULL) {
+            return false;
+        }
+    
+        hColor = RGB(R, G, B);
+        SWAPI_COLORS()[hButton] = hColor;
+    
+        return true;
+    }
+    bool SET_BACKGROUND(int R, int G, int B) {
+        if (hButton == NULL) {
+            return false;
+        }
+
+        HBRUSH NEW_BRUSH = CreateSolidBrush(RGB(R, G, B));
+
+        if (NEW_BRUSH == NULL) {
+            return false;
+        }
+
+        SWAPI_BACKGROUNDS()[hButton] = NEW_BRUSH;
+
+        if (hBackground != NULL) {
+            DeleteObject(hBackground);
+        }
+
+        hBackground = NEW_BRUSH;
+
+        InvalidateRect(hButton, NULL, TRUE);
+
+        return true;
+    }
     HWND GET_HANDLE() {
         if(hButton != NULL) {
             return hButton;
@@ -145,16 +410,24 @@ public:
         return NULL;
     }
 };
+
+//Поле ввода
 class swEDIT {
 private:
     HWND hEdit;
     HWND hWindow;
+    HFONT hFont;
     HINSTANCE hInstance;
+    COLORREF hColor;
+    HBRUSH hBackground;
 public:
     swEDIT(HWND hWindow, HINSTANCE hInstance) {
         this->hWindow = hWindow;
         this->hInstance = hInstance;
         this->hEdit = NULL;
+        this->hFont = NULL;
+        this->hColor = RGB(0, 0, 0);
+        this->hBackground = NULL;
     }
     bool CREATE(int ID, const wchar_t *TEXT, int POSX, int POSY, int WIDTH, int HEIGHT, bool SHOW = true) {
         hEdit = CreateWindowExW(
@@ -186,6 +459,103 @@ public:
 
         return GETED_TEXT;
     }
+
+    bool SET_POSITION(int POSX, int POSY) {
+        if (hEdit == NULL) {
+            return false;
+        }
+
+        if (!SetWindowPos(
+            hEdit, NULL, POSX, POSY,
+            0, 0,
+            SWP_NOSIZE | SWP_NOZORDER
+        )) {
+            return false;
+        }
+
+        return true;
+    }
+    bool SET_SIZE(int WIDTH, int HEIGHT) {
+        if (hEdit == NULL) {
+            return false;
+        }
+
+        if (!SetWindowPos(
+            hEdit, NULL, 0, 0,
+            WIDTH, HEIGHT,
+            SWP_NOMOVE | SWP_NOZORDER
+        )) {
+            return false;
+        }
+
+        return true;
+    }
+    bool SET_FONT(const wchar_t* NAME, int WIDTH, int HEIGHT) {
+        if (hEdit == NULL) {
+            return false;
+        }
+    
+        HFONT NEW_FONT = CreateFontW(
+            HEIGHT, WIDTH,
+            0, 0,
+            FW_NORMAL, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            DEFAULT_QUALITY, DEFAULT_PITCH,
+            NAME
+        );
+    
+        if (NEW_FONT == NULL) {
+            return false;
+        }
+    
+        SendMessageW(
+            hEdit,
+            WM_SETFONT,
+            (WPARAM)NEW_FONT,
+            TRUE
+        );
+    
+        if (hFont != NULL) {
+            DeleteObject(hFont);
+        }
+    
+        hFont = NEW_FONT;
+    
+        return true;
+    }
+    bool SET_COLOR(int R, int G, int B) {
+        if (hEdit == NULL) {
+            return false;
+        }
+    
+        hColor = RGB(R, G, B);
+        SWAPI_COLORS()[hEdit] = hColor;
+    
+        return true;
+    }
+    bool SET_BACKGROUND(int R, int G, int B) {
+        if (hEdit == NULL) {
+            return false;
+        }
+
+        HBRUSH NEW_BRUSH = CreateSolidBrush(RGB(R, G, B));
+
+        if (NEW_BRUSH == NULL) {
+            return false;
+        }
+
+        SWAPI_BACKGROUNDS()[hEdit] = NEW_BRUSH;
+
+        if (hBackground != NULL) {
+            DeleteObject(hBackground);
+        }
+
+        hBackground = NEW_BRUSH;
+
+        InvalidateRect(hEdit, NULL, TRUE);
+
+        return true;
+    }
     HWND GET_HANDLE() {
         if(hEdit != NULL) {
             return hEdit;
@@ -193,14 +563,22 @@ public:
         return NULL;
     }
 };
+
+//Текст
 class swTEXT {
 private:
     HWND hText;
     HWND hWindow;
+    HFONT hFont;
+    COLORREF hColor;
+    HBRUSH hBackground;
 public:
     swTEXT(HWND hWindow) {
         this->hWindow = hWindow;
         this->hText = NULL;
+        this->hFont = NULL;
+        this->hColor = RGB(0, 0, 0);
+        this->hBackground = NULL;
     }
 
     bool CREATE(const wchar_t *TEXT, int POSX, int POSY, int WIDTH, int HEIGHT, bool SHOW = true) {
@@ -251,6 +629,103 @@ public:
         if (!SetWindowTextW(hText, L"")) {
             return false;
         }
+        return true;
+    }
+    bool SET_POSITION(int POSX, int POSY) {
+        if (hText == NULL) {
+            return false;
+        }
+
+        if (!SetWindowPos(
+            hText, NULL, POSX, POSY,
+            0, 0,
+            SWP_NOSIZE | SWP_NOZORDER
+        )) {
+            return false;
+        }
+
+        return true;
+    }
+    bool SET_SIZE(int WIDTH, int HEIGHT) {
+        if (hText == NULL) {
+            return false;
+        }
+
+        if (!SetWindowPos(
+            hText, NULL, 0, 0,
+            WIDTH, HEIGHT,
+            SWP_NOMOVE | SWP_NOZORDER
+        )) {
+            return false;
+        }
+
+        return true;
+    }
+    bool SET_FONT(const wchar_t* NAME, int WIDTH, int HEIGHT) {
+        if (hText == NULL) {
+            return false;
+        }
+    
+        HFONT NEW_FONT = CreateFontW(
+            HEIGHT, WIDTH,
+            0, 0,
+            FW_NORMAL, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            DEFAULT_QUALITY, DEFAULT_PITCH,
+            NAME
+        );
+    
+        if (NEW_FONT == NULL) {
+            return false;
+        }
+    
+        SendMessageW(
+            hText,
+            WM_SETFONT,
+            (WPARAM)NEW_FONT,
+            TRUE
+        );
+    
+        if (hText != NULL) {
+            DeleteObject(hFont);
+        }
+    
+        hFont = NEW_FONT;
+    
+        return true;
+    }
+    
+    bool SET_COLOR(int R, int G, int B) {
+        if (hText == NULL) {
+            return false;
+        }
+
+        hColor = RGB(R, G, B);
+        SWAPI_COLORS()[hText] = hColor;
+
+        return true;
+    }
+    bool SET_BACKGROUND(int R, int G, int B) {
+        if (hText == NULL) {
+            return false;
+        }
+
+        HBRUSH NEW_BRUSH = CreateSolidBrush(RGB(R, G, B));
+
+        if (NEW_BRUSH == NULL) {
+            return false;
+        }
+
+        SWAPI_BACKGROUNDS()[hText] = NEW_BRUSH;
+
+        if (hBackground != NULL) {
+            DeleteObject(hBackground);
+        }
+
+        hBackground = NEW_BRUSH;
+
+        InvalidateRect(hText, NULL, TRUE);
+
         return true;
     }
     HWND GET_HANDLE() {
