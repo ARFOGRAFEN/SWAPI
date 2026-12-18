@@ -2,9 +2,13 @@
 Версия 0.4:
 
 Изменение размера (SET_SIZE) для swWINDOW, swBUTTON, swEDIT, swTEXT;
+
 Изменение позиции (SET_POSITION) для swBUTTON, swEDIT, swTEXT;
+
 Настройка шрифта (SET_FONT) для swBUTTON, swEDIT, swTEXT;
+
 Изменение цвета фона (SET_BACKGROUND) для swWINDOW, swBUTTON, swEDIT, swTEXT;
+
 Изменение цвета текста (SET_COLOR) для swBUTTON, swEDIT, swTEXT.
 
 Установка
