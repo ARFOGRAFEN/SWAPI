@@ -2,7 +2,9 @@
 #include <unordered_map>
 #include <string>
 #include <functional>
+#include <d2d1.h>
 
+class swGRAPHICS;
 //События
 using SWAPI_EVENT = std::function<void()>;
 
@@ -21,149 +23,14 @@ inline std::unordered_map<HWND, HBRUSH>& SWAPI_BACKGROUNDS()
     static std::unordered_map<HWND, HBRUSH> BACKGROUNDS;
     return BACKGROUNDS;
 }
-
-
-inline LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+inline std::unordered_map<HWND, swGRAPHICS*>& SWAPI_GRAPHICS()
 {
-    switch (uMsg)
-    {
-        case WM_COMMAND:
-        {
-            if (HIWORD(wParam) == BN_CLICKED)
-            {
-                HWND BUTTON = reinterpret_cast<HWND>(lParam);
-                auto& EVENTS = SWAPI_EVENTS();
-                auto EVENT = EVENTS.find(BUTTON);
-
-                if (EVENT != EVENTS.end() && EVENT->second)
-                {
-                    SWAPI_EVENT FUNCTION = EVENT->second;
-                    FUNCTION();
-                    return 0;
-                }
-            }
-            break;
-        }
-
-        case WM_PARENTNOTIFY:
-        {
-            if (LOWORD(wParam) == WM_DESTROY)
-            {
-                HWND BUTTON = reinterpret_cast<HWND>(lParam);
-                SWAPI_EVENTS().erase(BUTTON);
-            }
-            break;
-        }
-        case WM_CTLCOLORSTATIC:
-        {
-            HDC hdc = (HDC)wParam;
-            HWND hControl = (HWND)lParam;
-        
-            auto& COLORS = SWAPI_COLORS();
-            auto COLOR = COLORS.find(hControl);
-        
-            if (COLOR != COLORS.end()) {
-                SetTextColor(hdc, COLOR->second);
-            }
-        
-            SetBkMode(hdc, TRANSPARENT);
-        
-            auto& BACKGROUNDS = SWAPI_BACKGROUNDS();
-            auto BACKGROUND = BACKGROUNDS.find(hControl);
-        
-            if (BACKGROUND != BACKGROUNDS.end()) {
-                return (LRESULT)BACKGROUND->second;
-            }
-        
-            break;
-        }
-
-        case WM_CTLCOLOREDIT:
-        {
-            HDC hdc = (HDC)wParam;
-            HWND hControl = (HWND)lParam;
-        
-            auto& COLORS = SWAPI_COLORS();
-            auto COLOR = COLORS.find(hControl);
-        
-            if (COLOR != COLORS.end()) {
-                SetTextColor(hdc, COLOR->second);
-            }
-        
-            auto& BACKGROUNDS = SWAPI_BACKGROUNDS();
-            auto BACKGROUND = BACKGROUNDS.find(hControl);
-        
-            if (BACKGROUND != BACKGROUNDS.end()) {
-                LOGBRUSH BRUSH_INFO;
-                if (GetObject(BACKGROUND->second, sizeof(BRUSH_INFO), &BRUSH_INFO)) {
-                    SetBkColor(hdc, BRUSH_INFO.lbColor);
-                }
-                return (LRESULT)BACKGROUND->second;
-            }
-        
-            break;
-        }
-
-        case WM_CTLCOLORBTN:
-        {
-            HDC hdc = (HDC)wParam;
-            HWND hControl = (HWND)lParam;
-        
-            auto& COLORS = SWAPI_COLORS();
-            auto COLOR = COLORS.find(hControl);
-        
-            if (COLOR != COLORS.end()) {
-                SetTextColor(hdc, COLOR->second);
-            }
-        
-            auto& BACKGROUNDS = SWAPI_BACKGROUNDS();
-            auto BACKGROUND = BACKGROUNDS.find(hControl);
-        
-            if (BACKGROUND != BACKGROUNDS.end()) {
-                return (LRESULT)BACKGROUND->second;
-            }
-        
-            break;
-        }
-        case WM_DRAWITEM: {
-            LPDRAWITEMSTRUCT DRAW = (LPDRAWITEMSTRUCT)lParam;
-        
-            HWND hControl = DRAW->hwndItem;
-        
-            auto it = SWAPI_BACKGROUNDS().find(hControl);
-        
-            if (it != SWAPI_BACKGROUNDS().end()) {
-                FillRect(DRAW->hDC, &DRAW->rcItem, it->second);
-                wchar_t TEXT[256];
-
-                GetWindowTextW(hControl, TEXT, 256);
-
-                SetBkMode(DRAW->hDC, TRANSPARENT);
-                auto COLOR = SWAPI_COLORS().find(hControl);
-
-                if (COLOR != SWAPI_COLORS().end()) {
-                    SetTextColor(DRAW->hDC, COLOR->second);
-                }
-                
-                DrawTextW(
-                    DRAW->hDC,
-                    TEXT,
-                    -1,
-                    &DRAW->rcItem,
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE
-                );
-            }
-        
-            return TRUE;
-        }
-
-        case WM_DESTROY:
-            PostQuitMessage(0);
-            return 0;
-    }
-
-    return DefWindowProc(hwnd, uMsg, wParam, lParam);
+    static std::unordered_map<HWND, swGRAPHICS*> GRAPHICS;
+    return GRAPHICS;
 }
+
+
+LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 #define PARAMS_SWAPI HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow
 
 //Окно
@@ -196,7 +63,7 @@ public:
         hWindow = CreateWindowExW(
             0,                             
             CLASS_NAME, TITLE,    
-            WS_OVERLAPPEDWINDOW,            
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,            
             POSX, POSY, WIDTH, HEIGHT,
             NULL, NULL, hInstance, NULL        
         );
@@ -290,6 +157,8 @@ public:
         hWindow, (HMENU)(INT_PTR)ID,      
         (HINSTANCE)GetWindowLongPtr(hWindow, GWLP_HINSTANCE), 
         NULL);
+
+        GetStockObject(DEFAULT_GUI_FONT);
 
         if (hButton == NULL) {
             return false;
@@ -401,6 +270,20 @@ public:
 
         InvalidateRect(hButton, NULL, TRUE);
 
+        return true;
+    }
+    bool ENABLE() {
+        if(hButton == NULL) {
+            return false;
+        }
+        EnableWindow(hButton, true);
+        return true;
+    }
+    bool DISABLE() {
+        if(hButton == NULL) {
+            return false;
+        }
+        EnableWindow(hButton, false);
         return true;
     }
     HWND GET_HANDLE() {
@@ -554,6 +437,20 @@ public:
 
         InvalidateRect(hEdit, NULL, TRUE);
 
+        return true;
+    }
+    bool ENABLE() {
+        if(hEdit == NULL) {
+            return false;
+        }
+        EnableWindow(hEdit, true);
+        return true;
+    }
+    bool DISABLE() {
+        if(hEdit == NULL) {
+            return false;
+        }
+        EnableWindow(hEdit, false);
         return true;
     }
     HWND GET_HANDLE() {
@@ -728,6 +625,20 @@ public:
 
         return true;
     }
+    bool ENABLE() {
+        if(hText == NULL) {
+            return false;
+        }
+        EnableWindow(hText, true);
+        return true;
+    }
+    bool DISABLE() {
+        if(hText == NULL) {
+            return false;
+        }
+        EnableWindow(hText, false);
+        return true;
+    }
     HWND GET_HANDLE() {
         if (hText != NULL) {
             return hText;
@@ -735,3 +646,237 @@ public:
         return NULL;
     }
 };
+
+class swGRAPHICS {
+private:
+    ID2D1Factory* pFactory;
+    HWND hWindow;
+    HRESULT hResult;
+    ID2D1HwndRenderTarget* pRenderTarget;
+    ID2D1SolidColorBrush* pBrush;
+public:
+    swGRAPHICS(HWND hWindow) {
+        this->pFactory = NULL;
+        this->hWindow = hWindow;
+        this->pRenderTarget = NULL;
+        this->pBrush = NULL;
+        hResult = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), NULL, (void**)&pFactory);
+        if(FAILED(hResult)) {
+            return;
+        }
+        hResult = pFactory->CreateHwndRenderTarget(D2D1::RenderTargetProperties(), D2D1::HwndRenderTargetProperties(hWindow, D2D1::SizeU(800, 600)), &pRenderTarget);
+        if(FAILED(hResult)) {
+            MessageBoxW(NULL, L"Render Target creation failed", L"ERROR", MB_OK);
+            return;
+        }
+        SWAPI_GRAPHICS()[hWindow] = this;
+    }
+    ~swGRAPHICS() {
+        SWAPI_GRAPHICS().erase(hWindow);
+        if(pRenderTarget != NULL) {
+            pRenderTarget->Release();
+        }
+
+        if(pFactory != NULL) {
+            pFactory->Release();
+        }
+    }
+    bool BEGIN_DRAW() {
+        if(pRenderTarget == NULL) {
+            return false;
+        }
+        pRenderTarget->BeginDraw();
+        return true;
+    }
+    bool CLEAR(D2D1_COLOR_F COLOR) {
+        if(pRenderTarget == NULL) {
+            return false;
+        }
+        pRenderTarget->Clear(COLOR);
+        return true;
+    }
+    bool DRAW_LINE(float X1, float Y1, float X2, float Y2, D2D1_COLOR_F COLOR, float WIDTH) {
+        if(pRenderTarget == NULL) {
+            return false;
+        }
+        hResult = pRenderTarget->CreateSolidColorBrush(COLOR, &pBrush);
+        if(FAILED(hResult)) {
+            return false;
+        }
+        pRenderTarget->DrawLine(D2D1::Point2F(X1, Y1), D2D1::Point2F(X2, Y2), pBrush, WIDTH);
+        pBrush->Release();
+        return true;
+    }
+    bool END_DRAW() {
+        if(pRenderTarget == NULL) {
+            return false;
+        }
+        hResult = pRenderTarget->EndDraw();
+        if(FAILED(hResult)) {
+            return false;
+        }
+        return true;
+    }
+};
+
+inline LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+    switch (uMsg)
+    {
+        case WM_COMMAND:
+        {
+            if (HIWORD(wParam) == BN_CLICKED)
+            {
+                HWND BUTTON = reinterpret_cast<HWND>(lParam);
+                auto& EVENTS = SWAPI_EVENTS();
+                auto EVENT = EVENTS.find(BUTTON);
+
+                if (EVENT != EVENTS.end() && EVENT->second)
+                {
+                    SWAPI_EVENT FUNCTION = EVENT->second;
+                    FUNCTION();
+                    return 0;
+                }
+            }
+            break;
+        }
+
+        case WM_PARENTNOTIFY:
+        {
+            if (LOWORD(wParam) == WM_DESTROY)
+            {
+                HWND BUTTON = reinterpret_cast<HWND>(lParam);
+                SWAPI_EVENTS().erase(BUTTON);
+            }
+            break;
+        }
+        case WM_CTLCOLORSTATIC:
+        {
+            HDC hdc = (HDC)wParam;
+            HWND hControl = (HWND)lParam;
+        
+            auto& COLORS = SWAPI_COLORS();
+            auto COLOR = COLORS.find(hControl);
+        
+            if (COLOR != COLORS.end()) {
+                SetTextColor(hdc, COLOR->second);
+            }
+        
+            SetBkMode(hdc, TRANSPARENT);
+        
+            auto& BACKGROUNDS = SWAPI_BACKGROUNDS();
+            auto BACKGROUND = BACKGROUNDS.find(hControl);
+        
+            if (BACKGROUND != BACKGROUNDS.end()) {
+                return (LRESULT)BACKGROUND->second;
+            }
+        
+            break;
+        }
+
+        case WM_CTLCOLOREDIT:
+        {
+            HDC hdc = (HDC)wParam;
+            HWND hControl = (HWND)lParam;
+        
+            auto& COLORS = SWAPI_COLORS();
+            auto COLOR = COLORS.find(hControl);
+        
+            if (COLOR != COLORS.end()) {
+                SetTextColor(hdc, COLOR->second);
+            }
+        
+            auto& BACKGROUNDS = SWAPI_BACKGROUNDS();
+            auto BACKGROUND = BACKGROUNDS.find(hControl);
+        
+            if (BACKGROUND != BACKGROUNDS.end()) {
+                LOGBRUSH BRUSH_INFO;
+                if (GetObject(BACKGROUND->second, sizeof(BRUSH_INFO), &BRUSH_INFO)) {
+                    SetBkColor(hdc, BRUSH_INFO.lbColor);
+                }
+                return (LRESULT)BACKGROUND->second;
+            }
+        
+            break;
+        }
+
+        case WM_CTLCOLORBTN:
+        {
+            HDC hdc = (HDC)wParam;
+            HWND hControl = (HWND)lParam;
+        
+            auto& COLORS = SWAPI_COLORS();
+            auto COLOR = COLORS.find(hControl);
+        
+            if (COLOR != COLORS.end()) {
+                SetTextColor(hdc, COLOR->second);
+            }
+        
+            auto& BACKGROUNDS = SWAPI_BACKGROUNDS();
+            auto BACKGROUND = BACKGROUNDS.find(hControl);
+        
+            if (BACKGROUND != BACKGROUNDS.end()) {
+                return (LRESULT)BACKGROUND->second;
+            }
+        
+            break;
+        }
+        case WM_DRAWITEM: {
+            LPDRAWITEMSTRUCT DRAW = (LPDRAWITEMSTRUCT)lParam;
+
+            HWND hControl = DRAW->hwndItem;
+
+            auto it = SWAPI_BACKGROUNDS().find(hControl);
+            if (it != SWAPI_BACKGROUNDS().end()) {
+                FillRect(DRAW->hDC, &DRAW->rcItem, it->second);
+            } else {
+                FillRect(DRAW->hDC, &DRAW->rcItem, GetSysColorBrush(COLOR_BTNFACE));
+                DrawEdge(DRAW->hDC, &DRAW->rcItem, EDGE_RAISED, BF_RECT);
+            }
+
+            wchar_t TEXT[256];
+            GetWindowTextW(hControl, TEXT, 256);
+
+            SetBkMode(DRAW->hDC, TRANSPARENT);
+            auto COLOR = SWAPI_COLORS().find(hControl);
+            if (COLOR != SWAPI_COLORS().end()) {
+                SetTextColor(DRAW->hDC, COLOR->second);
+            } else {
+                SetTextColor(DRAW->hDC, GetSysColor(COLOR_BTNTEXT));
+            }
+
+            DrawTextW(
+                DRAW->hDC,
+                TEXT,
+                -1,
+                &DRAW->rcItem,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE
+            );
+
+            return TRUE;
+        }
+
+        case WM_PAINT: {
+            PAINTSTRUCT PS;
+            BeginPaint(hwnd, &PS);
+
+            auto& GRAPHICS = SWAPI_GRAPHICS();
+            auto it = GRAPHICS.find(hwnd);
+
+            if (it != GRAPHICS.end() && it->second != nullptr)
+            {
+                it->second->BEGIN_DRAW();
+                it->second->END_DRAW();
+            }
+        
+            EndPaint(hwnd, &PS);
+            return 0;
+        }
+
+        case WM_DESTROY:
+            PostQuitMessage(0);
+            return 0;
+    }
+
+    return DefWindowProc(hwnd, uMsg, wParam, lParam);
+}
